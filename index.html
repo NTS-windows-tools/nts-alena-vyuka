@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alena výuka</title>
+    <style>
+        :root {
+            --blue: #007bff; --green: #28a745; --gray: #6c757d; --dark-gray: #343a40;
+            --light-bg: #f8f9fa; --border: #dee2e6;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; padding: 20px; background-color: var(--light-bg); color: #333; }
+        max-width { max-width: 800px; margin: 0 auto; }
+        h1, h2, h3 { color: var(--dark-gray); }
+        hr { border: 0; border-top: 2px solid var(--border); margin: 20px 0; }
+        
+        .sub-text { color: var(--gray); font-size: 0.9em; margin-top: 5px; margin-bottom: 20px;}
+        .info-text { font-size: 1.1em; font-weight: bold; }
+
+        /* Cards */
+        .lesson-list { display: flex; flex-direction: column; gap: 15px; margin-bottom: 30px; }
+        .card { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 15px; position: relative; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .card.completed { opacity: 0.7; filter: grayscale(30%); background-color: #fcfcfc; }
+        .card-header-right { position: absolute; top: 15px; right: 15px; font-weight: bold; color: var(--green); }
+        .card-subjects { font-weight: bold; color: var(--blue); margin-bottom: 10px; width: calc(100% - 150px); }
+        .card-dates { color: var(--gray); margin-bottom: 10px; font-size: 0.9em; }
+        .card-topics { white-space: pre-wrap; margin-bottom: 15px; background: var(--light-bg); padding: 10px; border-radius: 4px; border-left: 3px solid var(--blue); }
+        .card-price { font-size: 1.2em; font-weight: bold; color: var(--green); text-align: right; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="max-width">
+        <h1>Čas výuky, co jsem učil Alenu</h1>
+        <hr>
+        <div class="info-text">Dle domluvy, cena za 5 minut je <span id="display-price-5min">XX</span> Kč. Cena za 1 hodinu je <span id="display-price-hour">BB</span> Kč.</div>
+        <div class="sub-text">Systém na základě toho automaticky dopočítává ceny dle času výuky.</div>
+        <hr>
+
+        <h3>Aktivní výuka, čekající transakce</h3>
+        <div id="active-list" class="lesson-list"></div>
+
+        <h3>Dokončeno</h3>
+        <div id="completed-list" class="lesson-list"></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyB2_48wWItPREGYOHiCB-dc0DrRF43xLBA",
+            authDomain: "alena-vyuka.firebaseapp.com",
+            databaseURL: "https://alena-vyuka-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "alena-vyuka",
+            storageBucket: "alena-vyuka.firebasestorage.app",
+            messagingSenderId: "664602055424",
+            appId: "1:664602055424:web:ba223251d448362381d9e5"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Načtení ceny
+        onValue(ref(db, 'settings/cena5min'), (snapshot) => {
+            if (snapshot.exists()) {
+                const currentPrice5Min = snapshot.val();
+                document.getElementById('display-price-5min').innerText = currentPrice5Min;
+                document.getElementById('display-price-hour').innerText = (currentPrice5Min * 12);
+            }
+        });
+
+        // Načtení výuky
+        onValue(ref(db, 'vyuka'), (snapshot) => {
+            const activeList = document.getElementById('active-list');
+            const completedList = document.getElementById('completed-list');
+            activeList.innerHTML = ''; completedList.innerHTML = '';
+            
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+                const lessons = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+                
+                // Seřazení od nejnovějšího
+                lessons.sort((a, b) => new Date(b.zacatek) - new Date(a.zacatek));
+
+                lessons.forEach(lesson => {
+                    const diffMs = new Date(lesson.konec) - new Date(lesson.zacatek);
+                    const totalMins = Math.floor(diffMs / 60000);
+                    const h = Math.floor(totalMins / 60);
+                    const m = totalMins % 60;
+                    
+                    const isCompleted = lesson.zaplaceno === 1;
+                    const card = document.createElement('div');
+                    card.className = `card ${isCompleted ? 'completed' : ''}`;
+                    
+                    let completionText = isCompleted ? '<div class="card-header-right">Transakce dokončena</div>' : '';
+
+                    card.innerHTML = `
+                        ${completionText}
+                        <div class="card-subjects">${lesson.predmety.join(', ')}</div>
+                        <div class="card-dates">Od: ${new Date(lesson.zacatek).toLocaleString('cs-CZ')} <br>Do: ${new Date(lesson.konec).toLocaleString('cs-CZ')}</div>
+                        <div class="card-topics">${lesson.okruhy}</div>
+                        <div class="card-price">Celkem: ${h} hod, ${m} min -> ${lesson.celkemCena} Kč</div>
+                    `;
+                    
+                    if (isCompleted) completedList.appendChild(card);
+                    else activeList.appendChild(card);
+                });
+            }
+        });
+    </script>
+</body>
+</html>
